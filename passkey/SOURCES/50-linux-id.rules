@@ -1,0 +1,8 @@
+// Lets the linux-id service check a user's fingerprint. It cannot enroll or delete any.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "linux-id" &&
+        (action.id == "net.reactivated.fprint.device.verify" ||
+         action.id == "net.reactivated.fprint.device.setusername")) {
+        return polkit.Result.YES;
+    }
+});

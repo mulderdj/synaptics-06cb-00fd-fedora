@@ -70,6 +70,11 @@ Known problems:
   lock-screen scan was logged. The password and the next scan worked.
 - Overnight sleep has not been tested.
 
+## Passkeys
+
+With the reader working, [passkey/](passkey/README.md) adds passkeys in the browser
+that are approved by fingerprint. It is a separate, optional package.
+
 ## Patches and credits
 
 The base is [Manasi-ish/synaTudor](https://github.com/Manasi-ish/synaTudor) at
@@ -88,5 +93,5 @@ The base is [Manasi-ish/synaTudor](https://github.com/Manasi-ish/synaTudor) at
 
 ## License
 
-LGPL-2.1, like synaTudor; see `LICENSE`. This does not cover Lenovo's driver.
+LGPL-2.1, like synaTudor; see `LICENSE`. Files in `passkey/` are MIT licensed, like linux-id. This does not cover Lenovo's driver.
 Not affiliated with Lenovo, Synaptics or Fedora.

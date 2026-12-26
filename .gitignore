@@ -14,3 +14,12 @@
 !/SOURCES/*.patch
 !/SOURCES/synatudor.te
 !/SOURCES/50-synatudor.conf
+!/passkey/
+/passkey/*
+!/passkey/README.md
+!/passkey/build.sh
+!/passkey/fetch-sources.sh
+!/passkey/container/
+!/passkey/SPECS/
+!/passkey/SOURCES/
+/passkey/SOURCES/*.tar.gz

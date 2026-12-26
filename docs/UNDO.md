@@ -4,6 +4,9 @@ Fedora's own `libfprint` and `fprintd` packages are never replaced or edited.
 `synatudor-activate` contains one systemd drop-in, and that drop-in is the only
 thing that points fprintd at the experimental library.
 
+If you installed the passkey service, undo that first: see
+[passkey/README.md](../passkey/README.md#undo).
+
 ## Step 1: return to Fedora's libfprint (always do this first)
 
     sudo dnf remove synatudor-activate

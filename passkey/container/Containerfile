@@ -1,0 +1,2 @@
+FROM synatudor-build:f45
+RUN dnf -y install --setopt=install_weak_deps=False golang swtpm swtpm-tools tpm2-tools polkit systemd && dnf clean all

@@ -1,0 +1,45 @@
+[Unit]
+Description=Virtual FIDO2 security key approved by the fingerprint of %i
+Documentation=https://github.com/matejsmycka/linux-id
+ConditionSecurity=tpm2
+Wants=modprobe@uhid.service
+After=modprobe@uhid.service dbus.socket
+
+[Service]
+ExecStart=/usr/libexec/linux-id --auth fprintd --fprint-user %i
+User=linux-id
+Group=linux-id
+SupplementaryGroups=tss
+StateDirectory=linux-id/%i
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/linux-id/%i
+UMask=0077
+Restart=on-failure
+RestartSec=2s
+
+DevicePolicy=closed
+DeviceAllow=/dev/tpmrm0 rw
+DeviceAllow=/dev/uhid rw
+CapabilityBoundingSet=
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateNetwork=true
+ProtectProc=invisible
+ProtectHostname=true
+ProtectClock=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
