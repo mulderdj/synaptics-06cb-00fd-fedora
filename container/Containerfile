@@ -1,0 +1,5 @@
+FROM registry.fedoraproject.org/fedora:45
+RUN dnf -y install --setopt=install_weak_deps=False rpm-build gcc gcc-c++ meson git-core innoextract \
+  checkpolicy policycoreutils systemd-rpm-macros systemd-devel openssl-devel libusb1-devel libgusb-devel \
+  libgudev-devel json-glib-devel glib2-devel libseccomp-devel libcap-devel dbus-devel pixman-devel nss-devel \
+  cairo-devel diffutils file binutils rpmlint && dnf clean all

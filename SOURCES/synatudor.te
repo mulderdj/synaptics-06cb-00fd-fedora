@@ -1,0 +1,13 @@
+module synatudor 1.0;
+
+# The launcher runs as unconfined_service_t and hands fprintd one end of a
+# socketpair through dbus-broker. Stock policy denies this silently (dontaudit).
+require {
+    type system_dbusd_t;
+    type fprintd_t;
+    type unconfined_service_t;
+    class unix_dgram_socket { read write getattr getopt setopt };
+}
+
+allow system_dbusd_t unconfined_service_t:unix_dgram_socket { read write };
+allow fprintd_t unconfined_service_t:unix_dgram_socket { read write getattr getopt setopt };

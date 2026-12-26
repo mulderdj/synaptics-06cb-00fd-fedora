@@ -1,0 +1,113 @@
+diff --git a/libfprint-tod/meson.build b/libfprint-tod/meson.build
+index 13a3fe9..f4616a4 100644
+--- a/libfprint-tod/meson.build
++++ b/libfprint-tod/meson.build
+@@ -10,7 +10,6 @@ tudor_tod_src = [
+ ]
+ 
+ libfprint_tod_dep = dependency('libfprint-2-tod-1')
+-udev_dep = dependency('libudev')
+ libusb_dep = dependency('libusb-1.0')
+ gusb_dep = dependency('gusb')
+ json_glib_dep = dependency('json-glib-1.0')
+@@ -23,7 +22,3 @@ tudor_tod = shared_module('tudor_tod',
+     install: true,
+     install_dir: libfprint_tod_dep.get_variable(pkgconfig: 'tod_driversdir')
+ )
+-
+-install_data('60-tudor-libfprint-tod.rules',
+-    install_dir: udev_dep.get_variable(pkgconfig: 'udevdir', default_value: '/usr/lib/udev'),
+-)
+\ No newline at end of file
+diff --git a/libtudor/download_driver.sh b/libtudor/download_driver.sh
+index 3d6f288..507c4b7 100644
+--- a/libtudor/download_driver.sh
++++ b/libtudor/download_driver.sh
+@@ -1,4 +1,5 @@
+-#!/bin/bash -e
++#!/bin/bash
++set -euo pipefail
+ 
+ HASH_FILE="$1"
+ TMP_DIR="$2"
+@@ -9,7 +10,7 @@ mkdir -p "$TMP_DIR"
+ 
+ #Download the driver executable and check hash
+ INSTALLER="$TMP_DIR/installer.exe"
+-wget https://download.lenovo.com/consumer/mobiles/xalc0l0fqu9mwjc0.exe -O "$INSTALLER"
++cp -- "$SYNATUDOR_INSTALLER" "$INSTALLER"
+ sha256sum "$INSTALLER" | cut -d" " -f1 | cmp - "$HASH_FILE"
+ 
+ #Extract the driver
+diff --git a/meson.build b/meson.build
+index 8ade1ba..4ff830f 100644
+--- a/meson.build
++++ b/meson.build
+@@ -5,10 +5,9 @@ project('synaTudor', ['c'],
+ 
+ add_global_arguments('-Wno-incompatible-pointer-types', '-Wno-int-conversion', '-Wno-implicit-function-declaration', '-Wno-return-mismatch', language : 'c')
+ 
+-INSTALL_DIR = '/sbin/tudor'
++INSTALL_DIR = '/usr/libexec/synatudor'
+ 
+ subdir('libtudor')
+-subdir('cli')
+ subdir('tudor-host')
+ subdir('tudor-host-launcher')
+ subdir('libfprint-tod')
+diff --git a/tudor-host-launcher/tudor-host-launcher.service b/tudor-host-launcher/tudor-host-launcher.service
+index 24d9ef9..a8a8665 100644
+--- a/tudor-host-launcher/tudor-host-launcher.service
++++ b/tudor-host-launcher/tudor-host-launcher.service
+@@ -4,8 +4,8 @@ Description=Tudor host launcher DBus service
+ [Service]
+ Type=dbus
+ BusName=net.reactivated.TudorHostLauncher
+-ExecStart=/sbin/tudor/tudor_host_launcher
+-WorkingDirectory=/sbin/tudor/
++ExecStart=/usr/libexec/synatudor/tudor_host_launcher
++WorkingDirectory=/usr/libexec/synatudor/
+ StateDirectory=tudor
+ StateDirectoryMode=0700
+ LimitCORE=0
+diff --git a/tudor-host/meson.build b/tudor-host/meson.build
+index c7f2aae..246d8ec 100644
+--- a/tudor-host/meson.build
++++ b/tudor-host/meson.build
+@@ -21,7 +21,7 @@ tudor_host_inc = include_directories('inc')
+ 
+ tudor_host = executable('tudor_host', tudor_host_src,
+     dependencies: [thread_dep, libcrypto_dep, libusb_dep, libcap_dep, libseccomp_dep, libtudor_dep],
+-    c_args: ['-D_GNU_SOURCE'] + tudor_host_flags,
++    c_args: ['-D_GNU_SOURCE', '-DTUDOR_INSTALL_DIR="@0@"'.format(INSTALL_DIR)] + tudor_host_flags,
+     link_args: ['-Wl,-z,noexecstack', '-Wl,--copy-dt-needed-entries'],
+     include_directories: ['src', tudor_host_inc],
+     install_rpath: '$ORIGIN',
+diff --git a/tudor-host/src/sandbox.c b/tudor-host/src/sandbox.c
+index 69866a6..287dc7d 100644
+--- a/tudor-host/src/sandbox.c
++++ b/tudor-host/src/sandbox.c
+@@ -114,8 +114,8 @@ static void unmount_root() {
+ #ifdef UNMOUNTFS
+     //Pivot root
+     cant_fail(mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL));
+-    cant_fail(mount("/sbin/tudor", "/sbin/tudor", NULL, MS_BIND | MS_NOSUID | MS_RDONLY, NULL));
+-    cant_fail(chdir("/sbin/tudor"));
++    cant_fail(mount(TUDOR_INSTALL_DIR, TUDOR_INSTALL_DIR, NULL, MS_BIND | MS_NOSUID | MS_RDONLY, NULL));
++    cant_fail(chdir(TUDOR_INSTALL_DIR));
+     cant_fail(syscall(SYS_pivot_root, ".", "."));
+     cant_fail(umount2(".", MNT_DETACH));
+     cant_fail(chdir("/"));
+diff --git a/tudor-host/src/sandbox.h b/tudor-host/src/sandbox.h
+index 8740070..c5455e2 100644
+--- a/tudor-host/src/sandbox.h
++++ b/tudor-host/src/sandbox.h
+@@ -6,7 +6,7 @@
+ #define SANDBOX_UID 3333
+ #define SANDBOX_GID 3333
+ 
+-#define SANDBOX_DATA_LIMIT (128 * 1024 * 1024)
++#define SANDBOX_DATA_LIMIT (256 * 1024 * 1024)
+ #define SANDBOX_STACK_LIMIT (64 * 1024)
+ #define SANDBOX_MAX_FDS 16
+ #define SANDBOX_MAX_THREADS 12

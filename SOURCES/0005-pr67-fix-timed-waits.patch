@@ -1,0 +1,102 @@
+From 7dacf27a4fe6b61e8523fddfb058fecd891cab9d Mon Sep 17 00:00:00 2001
+From: Luc Fauvel <luc.fauvel@hotmail.com>
+Date: Sun, 11 Oct 2026 19:34:16 -0400
+Subject: [PATCH] winapi: fix timed waits in WaitForSingleObject and thread
+ joins
+
+evt_wait and thread_wait passed a relative timeout to
+pthread_cond_timedwait/pthread_timedjoin_np, which take an absolute
+CLOCK_REALTIME deadline, and computed tv_nsec as timeout*10^7 (out of
+range for anything >= 100ms). The resulting EINVAL wasn't caught either,
+since cant_fail only checks for negative return values. So a finite-
+timeout WaitForSingleObject on an unsignaled event busy-looped forever,
+and a timed thread join reported success immediately.
+
+Compute an absolute deadline once with a new win_timeout_to_abstime
+helper, and use cant_fail_ret for the positive pthread error codes.
+---
+ libtudor/src/winapi/internal.h | 10 ++++++++++
+ libtudor/src/winapi/sync.c     | 11 +++++------
+ libtudor/src/winapi/thread.c   |  9 ++++-----
+ 3 files changed, 19 insertions(+), 11 deletions(-)
+
+diff --git a/libtudor/src/winapi/internal.h b/libtudor/src/winapi/internal.h
+index 5c3082e..b0a6586 100644
+--- a/libtudor/src/winapi/internal.h
++++ b/libtudor/src/winapi/internal.h
+@@ -1,6 +1,7 @@
+ #ifndef LIBTUDOR_WINAPI_INTERNAL_H
+ #define LIBTUDOR_WINAPI_INTERNAL_H
+ 
++#include <time.h>
+ #include "api.h"
+ 
+ //Threading
+@@ -21,6 +22,15 @@ struct win_sync_object {
+ 
+ DWORD win_wait_sync_obj(HANDLE handle, DWORD timeout);
+ 
++//Converts a relative Win32 millisecond timeout into the absolute CLOCK_REALTIME deadline that
++//pthread_cond_timedwait / pthread_timedjoin_np expect.
++static inline void win_timeout_to_abstime(DWORD timeout_ms, struct timespec *ts) {
++    clock_gettime(CLOCK_REALTIME, ts);
++    ts->tv_sec += timeout_ms / 1000;
++    ts->tv_nsec += (long) (timeout_ms % 1000) * 1000000L;
++    if(ts->tv_nsec >= 1000000000L) { ts->tv_sec++; ts->tv_nsec -= 1000000000L; }
++}
++
+ HANDLE win_create_event(const char *name, bool initial_state, bool manual_reset);
+ void win_set_event(HANDLE evt);
+ void win_reset_event(HANDLE evt);
+diff --git a/libtudor/src/winapi/sync.c b/libtudor/src/winapi/sync.c
+index 7557da9..2c85c88 100644
+--- a/libtudor/src/winapi/sync.c
++++ b/libtudor/src/winapi/sync.c
+@@ -116,18 +116,17 @@ static DWORD evt_wait(struct sync_event *evt, DWORD timeout) {
+     DWORD res = 0;
+     cant_fail_ret(pthread_mutex_lock(&evt->lock));
+ 
+-    //Wait for the event
++    //Wait for the event (the deadline is computed once, so spurious wakeups don't extend it)
++    struct timespec deadline;
++    if(timeout != INFINITE) win_timeout_to_abstime(timeout, &deadline);
+     while(!evt->state) {
+         if(timeout != INFINITE) {
+-            struct timespec time;
+-            time.tv_nsec = timeout * 10000000L;
+-            time.tv_sec = timeout / 1000L;
+-            int err = pthread_cond_timedwait(&evt->cond, &evt->lock, &time);
++            int err = pthread_cond_timedwait(&evt->cond, &evt->lock, &deadline);
+             if(err == ETIMEDOUT) {
+                 res = WAIT_TIMEOUT;
+                 break;
+             }
+-            cant_fail(err);
++            cant_fail_ret(err);
+         } else cant_fail_ret(pthread_cond_wait(&evt->cond, &evt->lock));
+     }
+ 
+diff --git a/libtudor/src/winapi/thread.c b/libtudor/src/winapi/thread.c
+index 8b5f2a9..ac2f9cb 100644
+--- a/libtudor/src/winapi/thread.c
++++ b/libtudor/src/winapi/thread.c
+@@ -40,12 +40,11 @@ static DWORD thread_wait(struct win_thread *thread, DWORD timeout) {
+     if(timeout == INFINITE) {
+         cant_fail_ret(pthread_join(thread->thread, NULL));
+     } else {
+-        struct timespec time;
+-        time.tv_nsec = timeout * 10000000L;
+-        time.tv_sec = timeout / 1000L;
+-        int err = pthread_timedjoin_np(thread->thread, NULL, &time);
++        struct timespec deadline;
++        win_timeout_to_abstime(timeout, &deadline);
++        int err = pthread_timedjoin_np(thread->thread, NULL, &deadline);
+         if(err == ETIMEDOUT) return WAIT_TIMEOUT;
+-        cant_fail(err);
++        cant_fail_ret(err);
+     }
+ 
+     thread->has_detached = TRUE;
+-- 
+2.98.0
+
